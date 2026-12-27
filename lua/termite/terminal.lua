@@ -132,19 +132,25 @@ M.create = function()
   end
 
   -- Start the shell inside the terminal buffer.
+  -- NOTE: jobstart with term = true does not attach a terminal before
+  -- Neovim 0.11, and termopen() is deprecated from Neovim 0.13. Use each
+  -- where it attaches synchronously, so the buffer is a terminal before
+  -- create() returns.
   local shell = config.values.shell or vim.o.shell
-  vim.fn.jobstart(shell, {
-    term = true,
-    on_exit = function()
-      -- Wipe the buffer when the shell process exits. This triggers the BufWipeout
-      -- autocmd below, which removes the terminal from the stack.
-      vim.schedule(function()
-        if buf and vim.api.nvim_buf_is_valid(buf) then
-          vim.api.nvim_buf_delete(buf, { force = true })
-        end
-      end)
-    end,
-  })
+  local function on_exit()
+    -- Wipe the buffer when the shell process exits. This triggers the BufWipeout
+    -- autocmd below, which removes the terminal from the stack.
+    vim.schedule(function()
+      if buf and vim.api.nvim_buf_is_valid(buf) then
+        vim.api.nvim_buf_delete(buf, { force = true })
+      end
+    end)
+  end
+  if vim.fn.has("nvim-0.11") == 1 then
+    vim.fn.jobstart(shell, { term = true, on_exit = on_exit })
+  else
+    vim.fn.termopen(shell, { on_exit = on_exit })
+  end
 
   -- Build the terminal entry.
   ---@type TermiteTerminal
