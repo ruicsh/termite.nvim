@@ -15,18 +15,26 @@ lua/termite/
   layout/stack.lua - Window geometry: positioning, sizing, reflow
   borders.lua      - Border character definitions
   highlights.lua   - Highlight group setup
+  health.lua       - :checkhealth termite checks
 plugin/termite.lua - Autoloaded: autocmds and user commands
-spec/              - Tests using Plenary.nvim busted framework
+tests/
+  test_termite.lua - Plain-Lua test suite (nvim --headless -l, no Plenary)
+justfile           - Task runner (test, lint, types, format, demo)
+demo/              - VHS tape + scripts that record assets/demo.gif
+doc/termite.txt    - Vimdoc help
+assets/demo.gif    - Demo recording shown in README
 ```
 
 ## Commands
 
 ```bash
-make test              # Run all tests
-make test-file FILE=   # Run specific test file
-make lint              # Run luacheck linter
-make format            # Format code with stylua
-make check             # Run format, lint, and test
+just test                  # Run all tests
+just lint                  # Run luacheck linter
+just types                 # Type-check with EmmyLua (needs emmylua_check)
+just format                # Format code with stylua
+just format-check          # Check formatting without rewriting
+just check                 # Run format-check, lint, and test
+just demo                  # Re-record assets/demo.gif (needs vhs)
 ```
 
 ## Code Style
@@ -35,11 +43,11 @@ make check             # Run format, lint, and test
 
 **StyLua** handles all formatting via `.stylua.toml`:
 - Column width: 120
-- Indent: Tabs (width 1)
+- Indent: Spaces (width 2)
 - Quote style: AutoPreferDouble
 - Call parentheses: Always
 - Syntax: Lua52
-- Never manually format; always run `make format`
+- Never manually format; always run `just format`
 
 ### Module Structure
 
@@ -53,12 +61,12 @@ local M = {}
 -- Section {{{
 
 M.public_function = function()
-	-- implementation
+  -- implementation
 end
 
 -- Helper functions {{{
 local function helper()
-	-- implementation
+  -- implementation
 end
 -- }}}
 
@@ -85,13 +93,14 @@ Group all `require` at top. Use `local M = require("termite.module")` pattern.
 - Use fold markers `-- {{{` and `-- }}}` for organization
 - End-of-file: `-- vim: foldmethod=marker:foldmarker={{{,}}}:foldlevel=0`
 - NOTE comments acceptable for explaining non-obvious behavior
+- EmmyLua annotations (`---@param`, `---@type`, `---@cast`) are expected where needed for `just types` to pass
 
 ### Error Handling
 
 Always validate handles before use:
 ```lua
 if term.win and vim.api.nvim_win_is_valid(term.win) then
-	-- safe to use term.win
+  -- safe to use term.win
 end
 ```
 
@@ -103,9 +112,9 @@ pcall(vim.api.nvim_win_set_cursor, win, { line_count, 0 })
 Use `vim.schedule()` for operations after async callbacks:
 ```lua
 vim.schedule(function()
-	if buf and vim.api.nvim_buf_is_valid(buf) then
-		vim.api.nvim_buf_delete(buf, { force = true })
-	end
+  if buf and vim.api.nvim_buf_is_valid(buf) then
+    vim.api.nvim_buf_delete(buf, { force = true })
+  end
 end)
 ```
 
@@ -132,18 +141,20 @@ end)
 
 ### Testing
 
-Tests use Plenary.nvim with busted framework:
+Tests are a plain-Lua suite in `tests/test_termite.lua`, run headless with `nvim -l` (no Plenary, no busted):
 
-Reset modules in `before_each` for fresh state:
+Reset modules for fresh state with the `reset_modules()` / `fresh_termite()` helpers, and clean up terminals with `cleanup(state)`:
+
 ```lua
-before_each(function()
-	package.loaded["termite.config"] = nil
-	config = require("termite.config")
-end)
+local termite, state = fresh_termite()
+termite.create()
+eq(#state.terminals, 1, "create adds a terminal")
+cleanup(state)
 ```
 
-- Use assertions: `assert.are.equal()`, `assert.are.same()`
-- Group with `describe()` and `it()`
+- Assert with `eq(actual, expected, msg)` and `same(actual, expected, msg)`
+- Group cases in local `*_tests()` functions called from `main()`
+- Keep each case independent: reset, act, assert, clean up
 
 ### Key Principles
 
@@ -152,6 +163,7 @@ end)
 3. **Terminal lifecycle** in `terminal.lua` - creates, shows, hides, closes terminals
 4. **Public API** in `init.lua` - coordinates other modules, handles user actions
 5. **Autoload behavior** in `plugin/termite.lua` - user commands and global autocmds
+6. **Health checks** in `health.lua` - `:checkhealth termite`, stub-testable via an injected reporter
 
 ## Git Commit Style
 
@@ -166,11 +178,14 @@ Follow Conventional Commits with scope:
 
 Scope examples: `terminal`, `layout`, `config`, `state`, `highlights`, `keymaps`
 
+Releases are cut by release-please from Conventional Commits on `main` (see `release-please-config.json`); do not hand-edit `CHANGELOG.md` or `.release-please-manifest.json`.
+
 ## CI Workflow
 
 CI runs on push/PR to main branch:
 - Format check with StyLua
 - Lint with luacheck
-- Tests with Plenary
+- Type-check with EmmyLua
+- Tests on Ubuntu (Neovim v0.9.5 and stable) and Windows (stable)
 
-Run `make check` locally before pushing.
+Run `just check` (and `just types`) locally before pushing.

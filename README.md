@@ -2,7 +2,7 @@
 
 Stacking float terminal manager for Neovim.
 
-<img src="assets/screenshot.gif" />
+<img src="assets/demo.gif" />
 
 ## Features
 
@@ -238,22 +238,16 @@ highlights.setup()
 
 ## Testing
 
-Tests use [plenary.nvim](https://github.com/nvim-lua/plenary.nvim). Install it as a dev dependency:
-
-```lua
--- lazy.nvim
-{
-  "ruicsh/termite.nvim",
-  dependencies = { "nvim-lua/plenary.nvim", optional = true },
-}
-```
-
-Run tests:
+The test suite is plain Lua (`tests/test_termite.lua`), run headless with Neovim — no test-framework dependency:
 
 ```bash
-make test                    # Run all tests
-make test-file FILE=spec/config_spec.lua  # Run specific test file
+just test     # Run all tests
+just lint     # luacheck
+just types    # EmmyLua type-check (needs emmylua_check)
+just check    # format-check, lint, and test
 ```
+
+Run `:checkhealth termite` to verify your Neovim version and shell setup.
 
 ## License
 

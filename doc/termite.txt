@@ -37,6 +37,8 @@ Features:
 
 - Neovim >= 0.7.0
 
+Run `:checkhealth termite` to verify your Neovim version and shell setup.
+
 ================================================================================
 3. INSTALLATION                                      *termite-installation*
 
