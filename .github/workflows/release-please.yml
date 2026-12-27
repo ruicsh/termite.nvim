@@ -1,0 +1,54 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+  actions: write
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    steps:
+      # A personal access token is optional. Without it, release PRs opened with
+      # GITHUB_TOKEN do not trigger CI; the merge still works.
+      - uses: googleapis/release-please-action@v5
+        id: release
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+
+      # Merge the release PR as soon as it is opened or updated, so a pushed
+      # feature releases itself. The retry covers the moment GitHub still reports
+      # the fresh PR as not mergeable.
+      # Without RELEASE_PLEASE_TOKEN the merge is done with GITHUB_TOKEN, which
+      # does not start CI or this workflow again. Dispatching the workflow after
+      # the merge covers that, so the tag and GitHub release are created now.
+      - name: Merge the release PR
+        if: steps.release.outputs.prs_created == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          # Keep the raw JSON: fromJSON() throws when the output is empty, and
+          # the runner evaluates env even on a skipped step.
+          PRS: ${{ steps.release.outputs.prs }}
+        run: |
+          pr=$(printf '%s' "$PRS" | jq -r '.[0].number // empty')
+          if [ -z "$pr" ]; then
+            echo "release-please reported no PR to merge"
+            exit 0
+          fi
+          merged=0
+          for attempt in 1 2 3 4 5; do
+            if gh pr merge "$pr" --squash --delete-branch; then
+              merged=1
+              break
+            fi
+            sleep 15
+          done
+          [ "$merged" = 1 ] || exit 1
+          gh workflow run release-please.yml --ref main
